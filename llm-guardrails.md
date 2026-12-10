@@ -295,8 +295,8 @@ a PhD" exclusion.
   an identical harness (same prompts, tools, guards, temperature).
 - Track guard-firing counts per model as the babysitting-cost estimate —
   a local operational metric (harness-fit + model), not neutral quality.
-  Read it together with the pass count: in our comparison the weakest
-  model fired the guards less often than the middle one.
+  Read it together with the pass count: in our comparison it did not
+  separate the two weaker models the way the pass count did.
 - Expect: same-size different-family models fail in PATTERNED ways;
   a strong harness sets a high floor even for tiny models (SQL does the
   exact work) — the large-model premium buys completeness discipline,
