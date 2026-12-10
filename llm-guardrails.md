@@ -8,11 +8,16 @@
 > (companion repository: agentic-lessons).
 
 
-Source: an internal agentic document assistant in production (2026). Every rule
-below exists because a CLIENT caught the failure it prevents; none are
-theoretical. Written for reuse in any tool-calling LLM service (the wording
-assumes an agent with tools; adapt tool names). Model in production: Qwen3.8-27B —
-mid-size models need ALL of this; larger models need most of it.
+Source: an internal agentic document assistant, a prototype run under real
+users (2026). The rules in sections 1–4 exist because a user caught the
+failure each one prevents, or our own regression runs did; none are
+theoretical. Sections 5–7 are methods measured on the same system. Written
+for reuse in any tool-calling LLM service (the wording assumes an agent with
+tools; adapt tool names). Scope of the evidence: ONE system, one mid-size
+open-weight model (Qwen3.8-27B). A model of that size needed all of this;
+larger models are untested here, and the emphatic wording of the prompt
+rules is tuned to this size class — a recent large model may need the same
+rules stated more calmly.
 
 The one-line architecture rule that precedes all prompt rules:
 **an LLM is a language interface, not a database.** Everything that must be
@@ -108,7 +113,7 @@ rules only patrol the seam.
   database computed (years of experience etc.), never excludes an entry
   because its abbreviation differs from the question's.
 - Every "never put X under A" rule needs a paired "X goes under B" — a bare
-  prohibition makes the model silently DROP the data instead.
+  prohibition made our model silently DROP the data instead.
 
 ### Retry-nudge hygiene (if you add structural guards, §2)
 - Every system-generated retry instruction must end with: *"Do not discuss
@@ -125,37 +130,50 @@ rules only patrol the seam.
 Each guard inspects the drafted answer against this turn's tool payloads and
 forces ONE retry with a corrective system message when tripped:
 
-1. **No-tool guard**: an answer produced with zero tool calls to a factual
-   question → retry ("your knowledge and earlier turns are not data sources").
+1. **No-tool guard**: an answer produced with zero tool calls → retry
+   ("your knowledge and earlier turns are not data sources"). The second
+   attempt is accepted as it is: a greeting passes, and so would a second
+   answer from memory — the guard proves a tool was called, not that the
+   answer rests on its result.
 2. **Citation guard**: cited file names are checked against the real corpus
    file list; unknown citations → retry.
 3. **List-completeness guard**: names shown in the answer are compared
    against the names the tool returned; a partial list OR a zero-name
    refusal ("too long") → retry with the missing names supplied verbatim.
+   Ours fires at ≥5 names shown with others missing, or at zero names plus
+   a refusal when ≥10 were returned. Known limits: a draft showing fewer
+   than 5 names of a long list passes, and a correct answer that is a
+   longer SUBSET of the result trips it.
 4. **Mandatory-sections guard**: if the tool result contains data the answer
    is required to present (in our case: related_roles), its absence → retry with the
    full missing entries embedded in the nudge (so the model cannot lack them).
 
 Guard design lessons: enumerate ALL failure shapes (a guard firing only on
 "≥5 names shown" missed the zero-name refusal); cap retries at one per guard
-per turn; log every firing. And a guard promised by the interface but absent
+per turn (the retried draft is NOT re-checked by the same guard); log every
+firing; when a guard fires constantly, look at the data first, then at the
+guard itself. And a guard promised by the interface but absent
 in code is worse than none: our diagnostics page said "extraction retries by
 itself" while no code path did — one person stayed invisible for nine days.
 Every promised safeguard needs a code path you can point to.
 
 Measured scope (controlled ablation, clean data layer): guards changed
 NOTHING on self-contained questions (identical suite scores on/off) and
-bought ~1 case in 10 on conversational multi-step ones; with complete
-payloads the completeness guard never fired in 24 straight full-list
-runs. Guards are insurance against residual variance and data-layer
-regressions — the pass rate comes from the data layer.
+bought ~1 case in 10 on conversational multi-step ones (10 cases × 6 runs
+per arm: a tendency, too small a sample to prove an effect); with complete
+payloads the model left out no names in 24 straight full-list runs made
+with guards off. Guards are insurance
+against residual variance and data-layer regressions — the pass rate comes
+from the data layer.
 
 ## 3. Payload discipline (most "model lies" are harness bugs)
 
 - MEASURED: with verified-complete compact payloads the model presented
   157/157, 53/53 and 5/5 names in 24 straight runs with guards OFF, zero
-  refusals, and invented zero names — list truncation and roster padding
-  are payload symptoms (data cut mid-stream), not model habits. Before
+  refusals, and invented zero names — in that range (lists of up to 157
+  one-line entries) list truncation and roster padding were payload symptoms
+  (data cut mid-stream), not model habits; much longer lists are untested.
+  Before
   attributing a failure to the model, lift every cap and VERIFY the lift
   (no doc over the read limit, no field at bound, no truncated result
   served), then rerun.
@@ -277,6 +295,8 @@ a PhD" exclusion.
   an identical harness (same prompts, tools, guards, temperature).
 - Track guard-firing counts per model as the babysitting-cost estimate —
   a local operational metric (harness-fit + model), not neutral quality.
+  Read it together with the pass count: in our comparison the weakest
+  model fired the guards less often than the middle one.
 - Expect: same-size different-family models fail in PATTERNED ways;
   a strong harness sets a high floor even for tiny models (SQL does the
   exact work) — the large-model premium buys completeness discipline,
